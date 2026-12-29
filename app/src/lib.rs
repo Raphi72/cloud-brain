@@ -1,0 +1,20 @@
+//! Cloud Brain : le moteur (sans Python). Partagé par l'app Windows et le serveur MCP pour Claude.
+pub mod ai;
+pub mod analysis;
+pub mod api;
+pub mod backup;
+pub mod config;
+pub mod db;
+pub mod digest;
+pub mod engine;
+pub mod links;
+pub mod notes;
+pub mod relay;
+pub mod similar;
+pub mod skills;
+pub mod taxonomy;
+pub mod toolbox;
+pub mod tools;
+pub mod util;
+pub mod worker;
+pub mod ytdlp;

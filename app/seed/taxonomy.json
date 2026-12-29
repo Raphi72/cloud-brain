@@ -1,0 +1,23 @@
+{
+ "families": [
+  {
+   "id": "tech",
+   "name": "Tech et IA",
+   "topics": []
+  },
+  {
+   "id": "design",
+   "name": "Design",
+   "topics": []
+  },
+  {
+   "id": "business",
+   "name": "Business",
+   "topics": []
+  }
+ ],
+ "topics": [],
+ "ideas": [],
+ "items": {},
+ "merge": {}
+}

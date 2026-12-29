@@ -1,0 +1,29 @@
+# Secrets et réglages personnels
+.env
+.env.*
+!.env.example
+reglages.env
+*cookies*.txt
+*.jks
+*.keystore
+android/local.properties
+
+# Données personnelles : base, vidéos, miniatures, notes, sauvegardes
+data/
+sauvegardes/
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# Programmes et fichiers compilés
+/bin/
+*.exe
+*.apk
+target/
+app/gen/
+android/.gradle/
+android/build/
+android/app/build/
+__pycache__/
+*.pyc
