@@ -14,7 +14,12 @@ PC est allumé et joignable.
 Il te faut Cloud Brain installé sur ton PC ([README](../README.md#installation)), avec le relais actif, ce qui est le
 réglage de départ (pas de `BRAIN_RELAY_URL=off` dans ton `.env`).
 
-Les noms des boutons sont ceux du guide d'Apple. Ils changent parfois un peu d'une version d'iOS à l'autre.
+> **Ce raccourci n'a pas encore été essayé sur un vrai iPhone.** Le côté PC est testé, le côté iPhone est écrit d'après le
+> guide d'Apple : voir [Ce qui a été testé](#ce-qui-a-été-testé). Si une IA t'aide à l'installer, fais-lui lire
+> [cette partie](#si-une-ia-taide-à-linstaller).
+
+Les noms des boutons sont ceux du [guide d'Apple](https://support.apple.com/fr-fr/guide/shortcuts/apd163eb9f95/ios). Ils
+changent parfois un peu d'une version d'iOS à l'autre.
 
 ## 1. Sur le PC : trouver le nom de ton canal
 
@@ -110,3 +115,49 @@ la liaison n'est pas chiffrée.
 | Ça marchait, plus maintenant | Le jeton du PC a changé : relance la commande de l'étape 1 et remplace `topic`. |
 | Envoi direct : `Jeton invalide` | Recopie le jeton depuis **Réglages → Ton téléphone**. |
 | Envoi direct : le PC ne répond pas | Même Wi-Fi ou Tailscale allumé des deux côtés, et Cloud Brain autorisé sur les réseaux privés dans le pare-feu Windows. |
+
+## Ce qui a été testé
+
+**Testé, avec le vrai relais ntfy.sh et une base vide :**
+
+- la commande de l'étape 1 donne le bon nom de canal ;
+- une vidéo et un site envoyés dans le format du raccourci arrivent sur le PC ;
+- un lien envoyé pendant que Cloud Brain est fermé arrive à sa réouverture ;
+- la même vidéo envoyée deux fois ne crée qu'une fiche ;
+- l'envoi direct marche, et un mauvais jeton est refusé.
+
+**Pas testé, faute d'iPhone :**
+
+- le raccourci lui-même, de sa création au partage depuis TikTok, Instagram ou YouTube ;
+- le nom exact de l'action qui écrit à la suite d'un fichier texte ;
+- l'envoi direct depuis un iPhone, en Wi-Fi ou par Tailscale.
+
+Tu l'as essayé ? Ouvre un ticket avec ta version d'iOS et ce qui a marché ou coincé, sans y mettre ton jeton ni le nom de
+ton canal.
+
+## Si une IA t'aide à l'installer
+
+Cette partie s'adresse à Claude, ou à toute autre IA qui aide quelqu'un à suivre ce tuto.
+
+**L'installation n'est terminée qu'après un essai réussi sur l'iPhone de la personne.** Tu ne peux pas toucher son iPhone :
+guide-la, demande-lui ce qu'elle voit, et ne dis pas que ça marche avant que le lien soit arrivé sur le PC.
+
+1. **Teste d'abord le PC seul**, Cloud Brain ouvert, avec le nom de canal de l'étape 1 à la place de `cb-…`. « Example » doit
+   apparaître dans la boîte à outils en quelques secondes ; tu peux ensuite le supprimer.
+
+   ```powershell
+   Invoke-RestMethod https://ntfy.sh/ -Method Post -ContentType 'application/json' -Body (@{ topic = 'cb-…'; message = 'https://example.com' } | ConvertTo-Json)
+   ```
+
+   Si rien n'arrive, le problème est sur le PC : inutile de toucher à l'iPhone.
+2. **Fais créer le raccourci étape par étape**, en demandant une capture d'écran si un bouton ne porte pas le nom indiqué.
+   N'invente pas un nom de menu : dis que tu n'en es pas sûr.
+3. **Fais les essais sur l'iPhone**, et vérifie chacun sur le PC :
+   - une vidéo partagée depuis chaque app que la personne utilise (TikTok, Instagram, YouTube…) ;
+   - un partage en 4G, Wi-Fi coupé ;
+   - un partage avec Cloud Brain fermé, puis rouvert ;
+   - le lien est bien écrit dans `Cloud Brain.txt`.
+4. **Dis ce qui n'a pas été essayé**, et rappelle la limite des 12 heures.
+
+Le nom du canal et le jeton sont des secrets : ne les écris ni dans un ticket, ni dans un fichier publié, ni dans une capture
+partagée.
