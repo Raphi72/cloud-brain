@@ -27,7 +27,7 @@ pub async fn run(e: Arc<Engine>) {
         let state = st.data_dir.join("relay_since.txt");
         let since = std::fs::read_to_string(&state).map(|x| x.trim().to_string()).ok().filter(|x| !x.is_empty()).unwrap_or_else(|| "12h".into());
         let url = format!("{}/{}/json?since={}", base(&st.relay_url), topic(&st.token), since);
-        match e.http.get(&url).timeout(Duration::from_secs(95)).send().await {
+        match e.http_relay.get(&url).timeout(Duration::from_secs(95)).send().await {
             Ok(resp) if resp.status().is_success() => {
                 let mut stream = resp.bytes_stream();
                 let mut buf: Vec<u8> = vec![];
@@ -79,7 +79,7 @@ async fn handle(e: &Arc<Engine>, st: &Settings, msg: &Value) {
         }
     }
     let _ = e
-        .http
+        .http_relay
         .post(format!("{}/{}-ack", base(&st.relay_url), topic(&st.token)))
         .header("Title", "ack")
         .body(text)

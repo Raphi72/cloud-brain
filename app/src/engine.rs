@@ -31,7 +31,10 @@ pub struct Engine {
     pub s: RwLock<Settings>,
     pub db: Db,
     pub ai: Ai,
+    /// Pour les sites : ne se connecte jamais au réseau local.
     pub http: reqwest::Client,
+    /// Pour le relais, dont tu choisis l'adresse : il peut être chez toi.
+    pub http_relay: reqwest::Client,
     pub http_noredirect: reqwest::Client,
     pub wake: Notify,
     pub busy: AtomicBool,
@@ -110,9 +113,11 @@ pub async fn start(hooks: Hooks) -> anyhow::Result<Arc<Engine>> {
         let from_public = a.previous().first().is_some_and(|u| links::public_url(u.as_str()));
         if from_public && !links::public_url(a.url().as_str()) { a.error("redirection vers le réseau local refusée") } else { a.follow() }
     });
-    let http = reqwest::Client::builder().user_agent("cloud-brain/2").connect_timeout(Duration::from_secs(20)).redirect(redirects).build()?;
+    let http = reqwest::Client::builder().user_agent("cloud-brain/2").connect_timeout(Duration::from_secs(20)).redirect(redirects).dns_resolver(Arc::new(links::PublicDns)).build()?;
+    let http_relay = reqwest::Client::builder().user_agent("cloud-brain/2").connect_timeout(Duration::from_secs(20)).build()?;
     let http_noredirect = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
+        .dns_resolver(Arc::new(links::PublicDns))
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36")
         .build()?;
     let e = Arc::new(Engine {
@@ -120,6 +125,7 @@ pub async fn start(hooks: Hooks) -> anyhow::Result<Arc<Engine>> {
         db,
         ai: Ai::new(),
         http,
+        http_relay,
         http_noredirect,
         wake: Notify::new(),
         busy: AtomicBool::new(false),
@@ -202,9 +208,6 @@ async fn background(e: Arc<Engine>) {
         }
         if tick % 6 == 2 {
             taxonomy::synthesize_dirty(&e, 1).await;
-        }
-        if tick % 90 == 45 {
-            skills::retry_failed(&e); // toutes les 30 minutes
         }
         if tick % 30 == 5 {
             digest::maybe_notify(&e);

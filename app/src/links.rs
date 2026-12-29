@@ -1,5 +1,7 @@
 //! Liens partagés : extraction, plateforme, clé de dédoublonnage.
 use regex::Regex;
+use reqwest::dns::{Addrs, Name, Resolve, Resolving};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -27,6 +29,45 @@ pub fn private_host(h: &str) -> bool {
 /// L'adresse désigne-t-elle un vrai site public, en http(s) ?
 pub fn public_url(url: &str) -> bool {
     reqwest::Url::parse(url).ok().is_some_and(|u| matches!(u.scheme(), "http" | "https") && !private_host(u.host_str().unwrap_or("")))
+}
+
+/// Une adresse IP d'Internet, et pas de ce PC, de la maison ou de Tailscale.
+pub fn public_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v) => {
+            let o = v.octets();
+            let shared = o[0] == 100 && (64..128).contains(&o[1]); // 100.64.0.0/10 : Tailscale, réseaux des opérateurs
+            !(o[0] == 0 || v.is_loopback() || v.is_private() || v.is_link_local() || v.is_multicast() || v.is_broadcast() || shared)
+        }
+        IpAddr::V6(v) => {
+            if let Some(v4) = v.to_ipv4_mapped() {
+                return public_ip(IpAddr::V4(v4));
+            }
+            let s = v.segments();
+            if s[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
+                let [a, b] = s[6].to_be_bytes(); // NAT64 : une adresse IPv4 rangée dans une IPv6
+                let [c, d] = s[7].to_be_bytes();
+                return public_ip(IpAddr::V4(Ipv4Addr::new(a, b, c, d)));
+            }
+            !(v.is_unspecified() || v.is_loopback() || v.is_multicast() || (s[0] & 0xfe00) == 0xfc00 || (s[0] & 0xffc0) == 0xfe80)
+        }
+    }
+}
+
+/// Cherche l'adresse d'un site en écartant celles du réseau local : un nom de domaine public peut être réglé exprès
+/// pour pointer vers la maison. La vérification se fait à la connexion même, donc rien ne peut changer entre les deux.
+pub struct PublicDns;
+
+impl Resolve for PublicDns {
+    fn resolve(&self, name: Name) -> Resolving {
+        Box::pin(async move {
+            let found: Vec<SocketAddr> = tokio::net::lookup_host((name.as_str(), 0)).await?.filter(|a| public_ip(a.ip())).collect();
+            if found.is_empty() {
+                return Err(format!("{} pointe vers le réseau local : refusé", name.as_str()).into());
+            }
+            Ok(Box::new(found.into_iter()) as Addrs)
+        })
+    }
 }
 
 fn path(url: &str) -> String {
@@ -134,6 +175,19 @@ mod tests {
         }
         for u in ["https://github.com/a/b", "http://example.com", "https://sub.example.co.uk/x?y=1"] {
             assert!(public_url(u), "{u}");
+        }
+    }
+
+    #[test]
+    fn reconnait_les_adresses_locales() {
+        for ip in [
+            "127.0.0.1", "0.0.0.0", "10.1.2.3", "172.16.0.1", "172.31.255.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "100.127.0.1", "224.0.0.1",
+            "255.255.255.255", "::", "::1", "fe80::1", "fd00::1", "ff02::1", "::ffff:192.168.1.1", "64:ff9b::c0a8:101",
+        ] {
+            assert!(!public_ip(ip.parse().unwrap()), "{ip}");
+        }
+        for ip in ["1.1.1.1", "140.82.121.4", "172.32.0.1", "100.128.0.1", "2606:4700:4700::1111", "::ffff:1.1.1.1", "64:ff9b::101:101"] {
+            assert!(public_ip(ip.parse().unwrap()), "{ip}");
         }
     }
 }
