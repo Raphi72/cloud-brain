@@ -203,6 +203,9 @@ async fn background(e: Arc<Engine>) {
         if tick % 6 == 2 {
             taxonomy::synthesize_dirty(&e, 1).await;
         }
+        if tick % 90 == 45 {
+            skills::retry_failed(&e); // toutes les 30 minutes
+        }
         if tick % 30 == 5 {
             digest::maybe_notify(&e);
         }

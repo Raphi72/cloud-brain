@@ -367,7 +367,7 @@ function procHTML() {
   const q = queued();
   if (!P.length && !q.length) return "";
   const prow = (i) => {
-    const err = i.status === "error", st = err ? i.error || "Échec" : i.status === "queued" ? "En attente" : i.step || "Analyse en cours";
+    const err = i.status === "error", st = err ? i.error || "Échec" : i.status === "queued" ? i.step || "En attente" : i.step || "Analyse en cours";
     return `<div class="prow${err ? " err" : ""}">${i.thumb ? `<span class="cv"><img src="${fileURL("thumb", i.id)}" alt="" loading="lazy"></span>` : `<span class="cv ph">${ico("play")}</span>`}
       <span class="pt"><b>${esc(short(i.title || i.url, 90))}</b><small>${err ? "" : `<i class="spin" aria-hidden="true"></i>`}${esc(short(st, 170))}</small></span>
       ${err ? `<span class="pacts"><button class="btn sm" data-retry="${i.id}">${ico("retry")}Réessayer</button><button class="icon" data-del="${i.id}" aria-label="Supprimer">${ico("trash")}</button></span>` : ""}</div>`;
@@ -502,7 +502,7 @@ function parseSkill(text) {
 }
 function skillBody(v) {
   if (v.skBusy) return `<div class="sk-wait"><i class="spin" aria-hidden="true"></i><span><b>Création du skill en cours</b>Il apparaît ici dans une trentaine de secondes.</span></div>`;
-  if (!v.sk) return `<div class="sk-wait"><span><b>Pas encore de skill pour cette vidéo</b>${esc(v.ske || "Il se crée tout seul juste après l'analyse.")}</span></div><div class="acts"><button class="btn main" data-skgen="${v.id}">Créer le skill</button></div>`;
+  if (!v.sk) return `<div class="sk-wait"><span><b>Pas encore de skill pour cette vidéo</b>${esc(v.ske || "Il se crée tout seul quand la file est vide et que Gemini est disponible.")}</span></div><div class="acts"><button class="btn main" data-skgen="${v.id}">Créer le skill</button></div>`;
   const { name, desc, body } = parseSkill(v.sk), inst = SKI.get(v.id);
   return `<div class="sk-head"><p class="sk-name"><code>${esc(name || v.skn)}</code><span>SKILL.md · ${plural(v.sk.split("\n").length, "ligne")}</span></p>
       ${desc ? `<div class="sk-when"><b>Quand Claude l'utilise</b><p>${esc(desc)}</p></div>` : ""}

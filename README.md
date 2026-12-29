@@ -68,6 +68,8 @@ Téléphone ── Partager ──► app Android ──(Tailscale ou Wi-Fi)─�
 - **Serveur MCP** : Claude Code et l'app Claude consultent tes vidéos et ta boîte à outils
   ([détails](#le-serveur-mcp-pour-claude-code)).
 - **Sauvegarde automatique** quotidienne, sur un autre disque quand il y en a un (dossier modifiable dans les réglages).
+- **Quotas gratuits** : quand l'IA est saturée, la vidéo reste dans la file et repart toute seule. Avec une clé Gemini,
+  les skills ne sont écrits que par lui : ils l'attendent, car les modèles de secours inventent des détails.
 - **Instagram** demande souvent d'être connecté : exporte tes cookies (extension « Get cookies.txt LOCALLY »)
   et mets le chemin dans `YTDLP_COOKIES_FILE` (fichier `.env`).
 

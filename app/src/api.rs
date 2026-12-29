@@ -221,7 +221,7 @@ async fn patch_item(State(e): State<E>, Path(id): Path<String>, Json(body): Json
         // Changer de rayon : la vidéo repart à l'analyse, avec les consignes de ce rayon.
         fields.push(("space", t(space)));
         if s(&before, "status") == "done" {
-            fields.extend([("status", t("queued")), ("step", NULL), ("error", NULL), ("skill_error", NULL)]);
+            fields.extend([("status", t("queued")), ("step", NULL), ("error", NULL), ("retry_at", NULL), ("skill_error", NULL)]);
         }
     }
     if let Some(m) = body.get("mark") {
@@ -277,7 +277,7 @@ async fn retry(State(e): State<E>, Path(id): Path<String>, Query(q): Query<HashM
     if e.db.get(&id).is_none() {
         return err(StatusCode::NOT_FOUND, "Introuvable");
     }
-    let mut fields = vec![("status", t("queued")), ("step", NULL), ("error", NULL)];
+    let mut fields = vec![("status", t("queued")), ("step", NULL), ("error", NULL), ("retry_at", NULL)];
     if q.get("keep_transcript").map(|v| v == "false").unwrap_or(false) {
         fields.push(("transcript", NULL));
         fields.push(("transcript_source", NULL));

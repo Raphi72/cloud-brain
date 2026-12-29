@@ -239,11 +239,22 @@ pub fn installed_count(e: &Engine) -> usize {
     e.db.done_items().iter().filter(|i| installed(i)).count()
 }
 
+/// Un skill se fait avec Gemini : les modèles de secours inventent des étapes et des chiffres.
+/// Sans clé Gemini, on fait avec ce qu'il y a.
+fn writers(st: &Settings) -> Settings {
+    let mut w = st.clone();
+    if !w.gemini_key.is_empty() {
+        w.groq_key.clear();
+        w.openrouter_key.clear();
+    }
+    w
+}
+
 async fn generate(e: &Engine, id: &str) -> Result<()> {
     let st = e.settings();
     let item = e.db.get(id).ok_or_else(|| anyhow!("Vidéo introuvable"))?;
     let system = SYSTEM.replace("{profile}", &st.profile);
-    let (text, model) = e.ai.generate(&st, &system, &prompt(e, &item), None, None).await?;
+    let (text, model) = e.ai.generate(&writers(&st), &system, &prompt(e, &item), None, None).await?;
     let (md, name, _) = clean(&text)?;
     let name = unique_name(&st, &name, id);
     let md = Regex::new(r"(?m)^name: .*$").expect("re").replace(&md, NoExpand(&format!("name: {name}"))).to_string();
@@ -283,6 +294,12 @@ pub async fn make(e: &Engine, id: &str) {
     e.db.update(id, vec![("step", t(STEP)), ("skill_error", NULL)]);
     if let Err(err) = generate(e, id).await {
         eprintln!("[{id}] skill impossible : {err}");
+        let st = e.settings();
+        if !st.gemini_key.is_empty() && !e.ai.gemini_ready(&st) {
+            // Gemini est saturé : le skill reste à faire, il se crée tout seul dès qu'il répond à nouveau.
+            e.db.update(id, vec![("step", NULL), ("skill_error", NULL)]);
+            return;
+        }
         e.db.update(id, vec![("step", NULL), ("skill_error", t(format!("Création du skill impossible : {}", short(&err.to_string(), 300))))]);
     } else {
         eprintln!("[{id}] skill créé");
@@ -291,7 +308,11 @@ pub async fn make(e: &Engine, id: &str) {
 
 /// Tâche de fond : la prochaine vidéo analysée qui n'a pas encore de skill.
 pub async fn next_missing(e: &Engine) {
-    let min = e.settings().skill_min_relevance;
+    let st = e.settings();
+    if !st.gemini_key.is_empty() && !e.ai.gemini_ready(&st) {
+        return;
+    }
+    let min = st.skill_min_relevance;
     let Some(item) = e.db.items("WHERE status='done' AND COALESCE(skill,'')='' AND skill_error IS NULL AND step IS NULL ORDER BY created_at DESC LIMIT 1", vec![]).into_iter().next() else {
         return;
     };

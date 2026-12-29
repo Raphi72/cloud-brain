@@ -41,7 +41,8 @@ CREATE TABLE IF NOT EXISTS merged (id TEXT PRIMARY KEY, into_id TEXT NOT NULL, a
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
 ";
 
-const NEW_COLS: [(&str, &str); 13] = [
+const NEW_COLS: [(&str, &str); 14] = [
+    ("retry_at", "REAL"), // IA saturée : pas de nouvel essai avant cette heure
     ("space", "TEXT"), // rayon choisi à la main : travail, perso ou edit (vide : l'IA décide)
     ("skill", "TEXT"), ("skill_name", "TEXT"), ("skill_error", "TEXT"), ("skill_model", "TEXT"),
     ("format", "TEXT"), ("thumb", "TEXT"), ("media", "TEXT"), ("media_bytes", "INTEGER"),
@@ -273,7 +274,7 @@ impl Db {
     pub fn next_queued(&self) -> Option<Value> {
         let id: Option<String> = {
             let c = self.c();
-            let id: Option<String> = c.query_row("SELECT id FROM items WHERE status='queued' ORDER BY created_at LIMIT 1", [], |r| r.get(0)).optional().ok().flatten();
+            let id: Option<String> = c.query_row("SELECT id FROM items WHERE status='queued' AND COALESCE(retry_at,0) <= ?1 ORDER BY created_at LIMIT 1", [now()], |r| r.get(0)).optional().ok().flatten();
             if let Some(id) = &id {
                 let _ = c.execute("UPDATE items SET status='processing', attempts=attempts+1, updated_at=?1 WHERE id=?2", params![now(), id]);
             }

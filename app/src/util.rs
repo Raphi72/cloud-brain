@@ -98,6 +98,37 @@ pub fn local_date(ts: f64) -> String {
 pub const NO_WINDOW: u32 = 0x0800_0000;
 
 /// Lance un programme en console sans faire clignoter de fenêtre.
+/// Durée d'un fichier MP4, en secondes, lue dans son en-tête (« mvhd »). Instagram ne donne pas celle de ses vidéos.
+pub fn mp4_seconds(bytes: &[u8]) -> Option<f64> {
+    let at = bytes.windows(4).position(|w| w == b"mvhd")? + 4;
+    let u32_at = |i: usize| bytes.get(i..i + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as f64);
+    let (scale, length) = if *bytes.get(at)? == 1 { (u32_at(at + 20)?, u32_at(at + 24)? * 4294967296.0 + u32_at(at + 28)?) } else { (u32_at(at + 12)?, u32_at(at + 16)?) };
+    let secs = length / scale;
+    (scale > 0.0 && secs > 0.0 && secs < 86_400.0).then_some(secs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mp4_seconds;
+
+    #[test]
+    fn duree_mp4() {
+        let mut v0 = b"....mvhd".to_vec();
+        v0.extend([0u8; 12]);
+        v0.extend(1000u32.to_be_bytes());
+        v0.extend(33_500u32.to_be_bytes());
+        assert_eq!(mp4_seconds(&v0), Some(33.5));
+        let mut v1 = b"mvhd".to_vec();
+        v1.push(1);
+        v1.extend([0u8; 19]);
+        v1.extend(600u32.to_be_bytes());
+        v1.extend(12_000u64.to_be_bytes());
+        assert_eq!(mp4_seconds(&v1), Some(20.0));
+        assert_eq!(mp4_seconds(b"rien"), None);
+        assert_eq!(mp4_seconds(b"mvhd\0\0"), None);
+    }
+}
+
 pub fn quiet(cmd: &mut tokio::process::Command) {
     #[cfg(windows)]
     {

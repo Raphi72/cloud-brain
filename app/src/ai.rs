@@ -106,6 +106,11 @@ impl Ai {
         self.cool.lock().unwrap_or_else(|e| e.into_inner()).get(label).map(|t| *t > now()).unwrap_or(false)
     }
 
+    /// Au moins un modèle Gemini peut-il répondre maintenant ? (sinon tous sont mis de côté pour quelques minutes)
+    pub fn gemini_ready(&self, s: &Settings) -> bool {
+        !s.gemini_key.is_empty() && s.gemini_models.iter().any(|m| !self.cooling(&format!("Gemini {m}")))
+    }
+
     fn cool_down(&self, label: &str) {
         self.cool.lock().unwrap_or_else(|e| e.into_inner()).insert(label.to_string(), now() + COOLDOWN);
     }

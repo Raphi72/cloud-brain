@@ -5,7 +5,7 @@ use crate::db::{int, js, opt, real, t, NULL};
 use crate::engine::Engine;
 use crate::taxonomy::{self, EDIT, TRAVAIL};
 use crate::tools;
-use crate::util::{s, short};
+use crate::util::{mp4_seconds, now, s, short};
 use crate::ytdlp;
 use anyhow::{anyhow, Result};
 use serde_json::Value;
@@ -48,9 +48,25 @@ pub async fn process(e: &Engine, item: Value) {
             msg.push_str(" Cette vidéo demande d'être connecté : indique un fichier de cookies (YTDLP_COOKIES_FILE dans .env).");
         }
         eprintln!("[{id}] échec : {msg}");
+        // Quota atteint ou serveurs saturés : ce n'est pas la faute de la vidéo. Elle reste dans la file et repart toute seule.
+        let tries = item["attempts"].as_i64().unwrap_or(1);
+        if ai_busy(&msg) && !ytdlp::is_gone(&msg) && tries < 40 {
+            let wait = [10.0, 20.0, 40.0][(tries.max(1) as usize - 1) % 3];
+            let at = now() + wait * 60.0;
+            let when = chrono::DateTime::from_timestamp(at as i64, 0).map(|d| d.with_timezone(&chrono::Local).format("%H h %M").to_string()).unwrap_or_default();
+            e.db.update(&id, vec![("status", t("queued")), ("retry_at", real(at)), ("error", NULL), ("step", t(format!("L'IA est saturée, nouvel essai vers {when}")))]);
+            let _ = tokio::fs::remove_dir_all(&work).await;
+            return;
+        }
         e.db.update(&id, vec![("status", t("error")), ("step", NULL), ("error", t(short(&msg, 2000)))]);
     }
     let _ = tokio::fs::remove_dir_all(&work).await;
+}
+
+/// L'échec vient-il de l'IA (quota, serveurs saturés) et non de la vidéo ?
+fn ai_busy(msg: &str) -> bool {
+    let provider = msg.contains("Gemini ") || msg.contains("Groq ") || msg.contains("OpenRouter ") || msg.contains("api.groq.com");
+    provider && ["quota", "429", "indisponible", "503", "error sending request", "réponse vide"].iter().any(|k| msg.contains(k))
 }
 
 async fn pipeline(e: &Engine, id: &str, item: &Value, work: &Path) -> Result<()> {
@@ -70,7 +86,7 @@ async fn pipeline(e: &Engine, id: &str, item: &Value, work: &Path) -> Result<()>
     }
     let title = info["title"].as_str().or(info["fulltitle"].as_str()).map(String::from);
     let author = info["uploader"].as_str().or(info["channel"].as_str()).or(info["creator"].as_str()).map(String::from);
-    let duration = info["duration"].as_f64().unwrap_or(0.0);
+    let mut duration = info["duration"].as_f64().unwrap_or(0.0);
     let thumb_url = info["thumbnail"].as_str().unwrap_or("").to_string();
     let desc: String = info["description"].as_str().unwrap_or("").chars().take(5000).collect();
     e.db.update(
@@ -90,7 +106,8 @@ async fn pipeline(e: &Engine, id: &str, item: &Value, work: &Path) -> Result<()>
     }
 
     let youtube = s(item, "platform") == "YouTube";
-    let want_video = st.video_analysis && !st.gemini_key.is_empty() && duration > 0.0 && duration <= st.video_max_seconds;
+    // Durée inconnue (Instagram) : on part du principe que l'IA pourra la regarder, et on mesure sur la copie.
+    let mut want_video = st.video_analysis && !st.gemini_key.is_empty() && duration <= st.video_max_seconds && (duration > 0.0 || !youtube);
     let mut transcript: Option<String> = item["transcript"].as_str().filter(|x| !x.trim().is_empty()).map(String::from);
     let mut source = s(item, "transcript_source").to_string();
     if transcript.is_none() {
@@ -112,6 +129,19 @@ async fn pipeline(e: &Engine, id: &str, item: &Value, work: &Path) -> Result<()>
                     return Err(err);
                 }
                 eprintln!("[{id}] téléchargement impossible ({err}), on continue");
+            }
+        }
+    }
+    if duration <= 0.0 {
+        if let Some(m) = &media {
+            let bytes = tokio::fs::read(m).await.unwrap_or_default();
+            match mp4_seconds(&bytes) {
+                Some(d) => {
+                    duration = d;
+                    e.db.update(id, vec![("duration", real(d))]);
+                    want_video = want_video && d <= st.video_max_seconds;
+                }
+                None => want_video = want_video && bytes.len() < 60_000_000, // illisible : seulement si elle est courte
             }
         }
     }
@@ -209,8 +239,10 @@ async fn pipeline(e: &Engine, id: &str, item: &Value, work: &Path) -> Result<()>
                     return Err(first_err.unwrap_or_else(|| anyhow!("Pas de transcription : ajoute une clé Groq pour la transcription de secours")));
                 }
                 step(e, id, "Transcription (Groq)");
-                transcript = Some(e.ai.transcribe_groq(&st.groq_key, m).await?);
+                let text = e.ai.transcribe_groq(&st.groq_key, m).await?;
                 source = "Whisper Groq".into();
+                e.db.update(id, vec![("transcript", t(text.clone())), ("transcript_source", t(source.clone()))]); // gardée si l'analyse doit attendre
+                transcript = Some(text);
             }
             step(e, id, "Analyse par l'IA");
             let prompt = analysis::prompt(&fresh, transcript.as_deref().unwrap_or(""), false, false, &tax);
@@ -263,6 +295,7 @@ async fn pipeline(e: &Engine, id: &str, item: &Value, work: &Path) -> Result<()>
         ("status", t("done")),
         ("step", NULL),
         ("error", NULL),
+        ("retry_at", NULL),
         ("gone", int(0)),
     ];
     if st.keep_media || space == EDIT {
