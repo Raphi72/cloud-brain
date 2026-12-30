@@ -70,7 +70,7 @@ function md(text, src = [], streaming, noCite) {
 }
 const block = (lines) => { const c = lines.join("\n"); return `<pre><code>${esc(c)}</code><button class="cp" data-copytext="${esc(c)}">Copier</button></pre>`; };
 const plain = (s) => cites(s).text.replace(/\*\*/g, "").replace(/\s?\[\d+\]/g, "");
-function copyAnswer(i) { const m = CH.msgs[i]; if (m) copy(plain(m.md)); }
+function copyAnswer(i, btn) { const m = CH.msgs[i]; if (m) copy(plain(m.md), "Réponse copiée", btn); }
 
 /* ------------------------------------------------ envoi */
 async function streamChat(messages, onText) {

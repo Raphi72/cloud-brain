@@ -32,10 +32,34 @@ function ago(iso) {
   if (d < 365) return `il y a ${Math.round(d / 30.4)} mois`;
   return `il y a ${plural(Math.round(d / 365), "an")}`;
 }
-function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 3600); }
-function copy(text, msg = "Copié") {
-  if (native?.copy) { native.copy(text); return toast(msg); }
-  navigator.clipboard?.writeText(text).then(() => toast(msg), () => toast("Copie impossible ici"));
+/** Le message du bas. En « popover » : il passe devant une fiche ou les réglages ouverts, qui le cachaient. */
+function toast(m) {
+  const t = $("#toast"); t.textContent = m; clearTimeout(toast.t);
+  if (t.showPopover) { if (t.matches(":popover-open")) t.hidePopover(); t.showPopover(); t.offsetWidth; }
+  t.classList.add("on");
+  toast.t = setTimeout(() => { t.classList.remove("on"); toast.t = setTimeout(() => { if (t.hidePopover && t.matches(":popover-open")) t.hidePopover(); }, 250); }, 3600);
+}
+/** Le bouton confirme lui-même : il passe au vert avec une coche, puis redevient normal. */
+function copied(btn) {
+  if (!btn?.isConnected) return;
+  if (!btn.classList.contains("copied")) { btn.dataset.was = btn.innerHTML; btn.style.minWidth = btn.offsetWidth + "px"; }
+  btn.classList.remove("copied"); btn.offsetWidth; // relance l'animation si on reclique
+  btn.classList.add("copied"); btn.innerHTML = `${ico("check")}<span>Copié</span>`;
+  clearTimeout(btn.t);
+  btn.t = setTimeout(() => { btn.classList.remove("copied"); btn.innerHTML = btn.dataset.was; btn.style.minWidth = ""; delete btn.dataset.was; }, 1800);
+}
+async function writeClip(text) {
+  if (native?.copy) return native.copy(text);
+  try { await navigator.clipboard.writeText(text); } catch {
+    // refusé ou indisponible : l'ancienne méthode, depuis la fenêtre ouverte (une fiche bloque le reste de la page)
+    const a = document.createElement("textarea"); a.value = text; a.style.cssText = "position:fixed;opacity:0";
+    (document.querySelector("dialog[open]") || document.body).append(a); a.select();
+    const ok = document.execCommand("copy"); a.remove();
+    if (!ok) throw new Error("copie refusée");
+  }
+}
+async function copy(text, msg = "Copié", btn) {
+  try { await writeClip(text); copied(btn); toast(msg); } catch { toast("Copie impossible ici"); }
 }
 function openExternal(url) {
   if (!/^https?:\/\//.test(url)) return;
@@ -694,11 +718,11 @@ document.addEventListener("click", async (e) => {
   if (x("[data-dclose]")) return $("#add").close();
   if ((b = x("[data-answer]"))) return $("#confirm").close(b.dataset.answer);
   if ((b = x("[data-ext]"))) { e.preventDefault(); return openExternal(b.dataset.ext); }
-  if ((b = x("[data-copytext]"))) return copy(b.dataset.copytext);
-  if ((b = x("[data-code]"))) return copy(curV.c[+b.dataset.code][1]);
-  if ((b = x("[data-copy]"))) return copyAnswer(+b.dataset.copy);
+  if ((b = x("[data-copytext]"))) return copy(b.dataset.copytext, "Copié", b);
+  if ((b = x("[data-code]"))) return copy(curV.c[+b.dataset.code][1], "Copié", b);
+  if ((b = x("[data-copy]"))) return copyAnswer(+b.dataset.copy, b);
   if ((b = x("[data-dtab]"))) { curTab = b.dataset.dtab; paintDetail(curV, false); $(".dr-b", dlg).scrollTop = 0; return; }
-  if ((b = x("[data-skcopy]"))) { const v = by.get(b.dataset.skcopy); if (v?.sk) copy(v.sk, "Skill copié : colle-le dans Claude"); return; }
+  if ((b = x("[data-skcopy]"))) { const v = by.get(b.dataset.skcopy); if (v?.sk) copy(v.sk, "Skill copié : colle-le dans Claude", b); return; }
   if ((b = x("[data-skshare]"))) { const v = by.get(b.dataset.skshare); if (v?.sk) native?.share(v.sk, `${v.skn}/SKILL.md`); return; }
   if ((b = x("[data-skview]"))) { skRaw = b.dataset.skview === "1"; return paintDetail(curV, false); }
   if ((b = x("[data-skinst]"))) {
@@ -723,7 +747,7 @@ document.addEventListener("click", async (e) => {
   if ((b = x("[data-find]"))) { if (dlg.open) dlg.close(); S.view = "lib"; S.topic = null; S.uni = "all"; S.q = b.dataset.find; history.pushState(null, "", "#bibliotheque"); render(); return; }
   if ((b = x("[data-mark]"))) { const k = b.dataset.mark; return patchItem(curV.id, { mark: curV.mark === k ? null : k }); }
   if ((b = x("[data-md]"))) {
-    try { const r = await api(`/api/items/${b.dataset.md}/markdown`, { raw: true }); copy(await r.text()); } catch (err) { toast(err.status === 0 ? "PC injoignable" : err.message); }
+    try { const r = await api(`/api/items/${b.dataset.md}/markdown`, { raw: true }); copy(await r.text(), "Fiche copiée", b); } catch (err) { toast(err.status === 0 ? "PC injoignable" : err.message); }
     return;
   }
   if ((b = x("[data-retry]"))) {

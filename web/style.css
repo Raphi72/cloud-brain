@@ -303,7 +303,7 @@ dialog.small > p { margin-top: 6px; font-size: 14.5px; color: var(--muted); }
 .field.inline { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
 .field.inline span { margin: 0; font-weight: 500; color: var(--muted); }
 .field.inline select { width: auto; min-width: 150px; }
-.toast { position: fixed; left: 50%; bottom: 28px; z-index: 50; max-width: min(480px, 92vw); padding: 11px 17px; border-radius: 12px; background: var(--text); color: var(--bg); font-size: 14px; opacity: 0; translate: -50% 12px; transition: .2s; pointer-events: none; }
+.toast { position: fixed; inset: auto auto 28px 50%; z-index: 50; margin: 0; border: 0; width: max-content; max-width: min(480px, 92vw); padding: 11px 17px; border-radius: 12px; background: var(--text); color: var(--bg); font-size: 14px; opacity: 0; translate: -50% 12px; transition: .2s; pointer-events: none; }
 .toast.on { opacity: 1; translate: -50% 0; }
 
 /* ------------------------------------------------ ajouts de l'app */
@@ -331,6 +331,16 @@ pre.raw { max-width: 84ch; white-space: pre-wrap; overflow-wrap: anywhere; }
 .btn.sm svg.i { width: 17px; height: 17px; }
 .btn.danger { background: #d9534f; border-color: #d9534f; color: #fff; }
 .btn:disabled { opacity: .55; cursor: default; }
+/* tout bouton s'enfonce un peu au clic ; un bouton « Copier » passe au vert avec une coche */
+.btn, .mini-btn, .cp, .cp2 { transition: scale .12s ease-out, background-color .18s, border-color .18s, color .18s; }
+.btn:active:not(:disabled), .mini-btn:active, .cp:active, .cp2:active { scale: .96; }
+.btn.copied, .btn.copied:hover, .dacts1 .btn.wide.copied:not(.main), .mini-btn.copied, .mini-btn.copied:hover, .cp.copied, .cp.copied:hover, .cp2.copied, .cp2.copied:hover { background: #15803d; border-color: #15803d; color: #fff; filter: none; animation: copied .34s cubic-bezier(.2, 1.4, .4, 1); }
+.copied svg.i { width: 19px; height: 19px; color: inherit; stroke-width: 2.4; stroke-dasharray: 22; animation: tick .32s .06s ease-out backwards; }
+.cp.copied, .cp2.copied { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.cp.copied svg.i, .cp2.copied svg.i { width: 14px; height: 14px; }
+.mini-btn.copied { justify-content: center; }
+@keyframes copied { 0% { scale: .95; } 55% { scale: 1.035; } 100% { scale: 1; } }
+@keyframes tick { from { stroke-dashoffset: 22; } to { stroke-dashoffset: 0; } }
 .acts.end { justify-content: flex-end; }
 .lnk { color: inherit; text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; text-align: inherit; }
 .lnk:hover { text-decoration-color: currentColor; }
